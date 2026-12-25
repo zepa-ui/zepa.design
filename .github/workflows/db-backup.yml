@@ -1,0 +1,72 @@
+name: Nightly database backup
+
+# Dumps Neon every night, encrypts the dump, and uploads it to the PRIVATE R2
+# bucket. Runs only on a schedule or by hand: never on pull requests, so fork
+# PRs can never reach these secrets.
+#
+# NEVER upload the dump as a workflow artifact: artifacts of a public repo can
+# be downloaded by anyone. The dump only ever leaves this job encrypted, to R2.
+#
+# Repo secrets needed (Settings > Secrets and variables > Actions):
+#   NEON_BACKUP_URL        direct (unpooled) Neon connection string
+#   BACKUP_PASSPHRASE      long random passphrase; also keep it in your password manager
+#   R2_ACCOUNT_ID          Cloudflare account id
+#   R2_ACCESS_KEY_ID       R2 API token scoped to the zepa-private bucket only
+#   R2_SECRET_ACCESS_KEY
+# Old backups are deleted by an R2 lifecycle rule on backups/ (14 days).
+
+on:
+  schedule:
+    - cron: "17 21 * * *" # 21:17 UTC, about 02:47 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # Must be >= the Postgres version of the Neon project (Neon dashboard >
+  # Settings > General). pg_dump refuses to dump a newer server.
+  PG_MAJOR: "17"
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Install pg_dump
+        run: |
+          sudo install -d /usr/share/postgresql-common/pgdg
+          sudo curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc https://www.postgresql.org/media/keys/ACCC4CF8.asc
+          echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] https://apt.postgresql.org/pub/repos/apt $(lsb_release -cs)-pgdg main" | sudo tee /etc/apt/sources.list.d/pgdg.list > /dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq "postgresql-client-$PG_MAJOR"
+
+      - name: Dump, verify, encrypt
+        env:
+          NEON_BACKUP_URL: ${{ secrets.NEON_BACKUP_URL }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          stamp="$(date -u +%Y%m%d-%H%M%S)"
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          "/usr/lib/postgresql/$PG_MAJOR/bin/pg_dump" --format=custom --no-owner --no-privileges --dbname="$NEON_BACKUP_URL" --file=db.dump
+          "/usr/lib/postgresql/$PG_MAJOR/bin/pg_restore" --list db.dump > /dev/null
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$BACKUP_PASSPHRASE" \
+            --symmetric --cipher-algo AES256 --output "zepa-$stamp.dump.gpg" db.dump
+          rm -f db.dump
+
+      - name: Upload to R2 (private bucket)
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          aws s3 cp "zepa-$STAMP.dump.gpg" "s3://zepa-private/backups/zepa-$STAMP.dump.gpg" \
+            --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" --only-show-errors
+          rm -f "zepa-$STAMP.dump.gpg"
