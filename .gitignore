@@ -23,6 +23,11 @@
 # local component stats (views / likes / installs)
 /data/component-stats.json
 
+# database dumps — contain user data, never commit
+/backups/
+*.dump
+*.dump.gpg
+
 # misc
 .DS_Store
 *.pem
@@ -56,3 +61,29 @@ skills-lock.json
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local tool / agent config — can hold tokens or machine-specific settings
+.claude/
+.mcp.json
+.cursor/
+.netlify/
+
+# ── private docs: planning, architecture, research, build notes ──
+# Every markdown file in the project root is local-only by default, so a new
+# plan or notes file can't be pushed by accident. Only the public docs below
+# are allowed through.
+/*.md
+!/README.md
+!/CONTRIBUTING.md
+!/SECURITY.md
+!/CODE_OF_CONDUCT.md
+!/CHANGELOG.md
+
+# folders for private notes — anything put in these stays local
+/docs-private/
+/planning/
+/notes/
+/architecture/
+
+# marketing / growth plan — local only
+/marketingzepa.txt
