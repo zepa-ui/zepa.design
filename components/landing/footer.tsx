@@ -4,6 +4,8 @@ import { motion, useInView } from "framer-motion"
 import Link from "next/link"
 import { useRef } from "react"
 
+import { LEGAL, POLICY_LINKS } from "@/lib/legal"
+
 const PORTFOLIO_URL = "https://sameer-shaik.com/"
 
 export function Footer() {
@@ -59,6 +61,20 @@ export function Footer() {
             with <span aria-hidden="true">❤️</span>
           </p>
         </motion.div>
+
+        <nav
+          aria-label="Legal"
+          className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 border-t border-zinc-800/70 pt-4 text-sm"
+        >
+          {POLICY_LINKS.map((link) => (
+            <Link key={link.href} href={link.href} className="text-zinc-500 transition hover:text-zinc-200">
+              {link.label}
+            </Link>
+          ))}
+        </nav>
+        <p className="mt-3 text-center text-xs text-zinc-600">
+          © {new Date().getFullYear()} {LEGAL.productName}. Payments processed by {LEGAL.merchantOfRecord}.
+        </p>
       </div>
     </footer>
   )
