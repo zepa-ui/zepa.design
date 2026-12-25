@@ -31,6 +31,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "monthly",
       priority: 0.8,
     },
+    ...["/pricing", "/terms", "/privacy", "/refund-policy", "/cookies", "/license", "/contact"].map(
+      (path) => ({
+        url: `${SITE_URL}${path}`,
+        lastModified: new Date(),
+        changeFrequency: "monthly" as const,
+        priority: path === "/pricing" ? 0.8 : 0.3,
+      })
+    ),
   ]
 
   const componentRoutes: MetadataRoute.Sitemap = componentSlugs.map((slug) => ({
